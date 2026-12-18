@@ -14,7 +14,9 @@ Switch Codex accounts on Windows and see what each account has left before you s
 2. Select **+** and finish signing in through Codex. The app installs codex-auth automatically if needed.
 3. Pick an account to see its plan expiration, 5-hour and weekly usage, and reset times. Select **Switch account** to activate it.
 
-**Restart Codex** asks the desktop app to close normally. If it stays in the Windows notification area, right-click its tray icon, choose **Quit**, then select **Retry** in Codex Accounts. You can also switch with the restart option off and reopen Codex yourself.
+**Restart Codex** checks local session activity before closing the desktop app. If it detects an unfinished turn or cannot verify activity, stop the work in Codex and select **Retry**. If Codex appears idle, the switcher closes it, including a tray instance, before switching and reopening it. Local session records are a best-effort activity signal.
+
+Press **Ctrl+Shift+U** to preview the download icon below the header. Clicking a preview does not install anything.
 
 Usage refreshes automatically through codex-auth using your saved sign-ins. Keep your Codex authentication files private.
 

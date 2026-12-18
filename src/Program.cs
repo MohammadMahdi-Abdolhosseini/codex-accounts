@@ -38,11 +38,22 @@ sealed class Switcher : Form
     readonly Limit primary = new("5-hour limit");
     readonly Limit weekly = new("Weekly limit");
     bool busy;
+    bool previewUpdate;
     Account? Selected => accounts.SelectedItem as Account;
 
     public Switcher()
     {
         Text = "Codex Accounts";
+        KeyPreview = true;
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyData != (Keys.Control | Keys.Shift | Keys.U)) return;
+            previewUpdate = !previewUpdate;
+            if (available is null)
+                tips.SetToolTip(update, previewUpdate ? "Download update (preview)" : "");
+            Render();
+            e.SuppressKeyPress = true;
+        };
         if (Environment.GetEnvironmentVariable("CODEX_SWITCHER_LAUNCHER") is { } exe)
             Icon = Icon.ExtractAssociatedIcon(exe);
         StartPosition = FormStartPosition.CenterScreen;
@@ -173,7 +184,11 @@ sealed class Switcher : Form
         });
         update.Click += async (_, _) => await Work(async () =>
         {
-            if (available is not { } release) return;
+            if (available is not { } release)
+            {
+                status.Text = "Download update preview. No update was installed.";
+                return;
+            }
             status.Text = $"Installing codex-auth {release.Version}…";
             await tool.Install(release);
             available = null;
@@ -189,21 +204,23 @@ sealed class Switcher : Form
                 if (restart.Checked)
                 {
                     status.Text = "Waiting for Codex to close…";
-                    closed = await Desktop.CloseRunning();
-                    if (!closed && Desktop.IsRunning())
+                    bool wasRunning = Desktop.IsRunning();
+                    while (Desktop.IsRunning())
                     {
-                        while (Desktop.IsRunning())
+                        if (await Task.Run(Desktop.IsIdle))
                         {
-                            if (MessageBox.Show(this,
-                                "Codex is still running. In the Windows notification area, right-click the Codex icon and choose Quit, then click Retry.",
-                                Text, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry)
-                            {
-                                status.Text = "Switch cancelled.";
-                                return;
-                            }
+                            if (await Desktop.CloseIdle()) break;
+                            continue;
                         }
-                        closed = true;
+                        if (MessageBox.Show(this,
+                            "Codex has work in progress or its activity could not be verified. Stop the work in Codex, then select Retry to switch.",
+                            Text, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry)
+                        {
+                            status.Text = "Switch cancelled.";
+                            return;
+                        }
                     }
+                    closed = wasRunning;
                 }
                 Account switched;
                 try { switched = await tool.Switch(account); }
@@ -356,7 +373,7 @@ sealed class Switcher : Form
     {
         var a = Selected;
         add.Enabled = !busy && tool.Find() is not null;
-        update.Visible = available is not null;
+        update.Visible = previewUpdate || available is not null;
         update.Enabled = !busy;
         activate.Visible = restart.Visible = a is { Active: false };
         activate.Text = busy ? "Please wait…" : "Switch account";
@@ -513,21 +530,77 @@ static class Desktop
         finally { foreach (var app in apps) app.Dispose(); }
     }
 
-    internal static async Task<bool> CloseRunning()
+    internal static bool IsIdle()
     {
         var apps = Running();
         try
         {
-            if (!apps.Any(app => !app.HasExited && app.MainWindowHandle != IntPtr.Zero && app.CloseMainWindow()))
-                return false;
-
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            try { await Task.WhenAll(apps.Select(app => app.WaitForExitAsync(timeout.Token))); }
-            catch (OperationCanceledException)
+            if (apps.Length == 0) return true;
+            DateTime started = apps.Min(app => app.StartTime.ToUniversalTime()).AddSeconds(-15);
+            string home = Environment.GetEnvironmentVariable("CODEX_HOME")
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+            string sessions = Path.Combine(home, "sessions");
+            if (!Directory.Exists(sessions)) return false;
+            foreach (string path in Directory.EnumerateFiles(sessions, "rollout-*.jsonl", SearchOption.AllDirectories))
             {
-                return false;
+                if (File.GetLastWriteTimeUtc(path) < started) continue;
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                bool hasLifecycle = false;
+                var open = new HashSet<string>();
+                while (reader.ReadLine() is { } line)
+                {
+                    if (!line.Contains("event_msg", StringComparison.Ordinal)) continue;
+                    using var json = System.Text.Json.JsonDocument.Parse(line);
+                    if (json.RootElement.Field("type").Text() != "event_msg") continue;
+                    var payload = json.RootElement.Field("payload");
+                    string id = payload.Field("turn_id").Text();
+                    switch (payload.Field("type").Text())
+                    {
+                        case "task_started" or "turn_started":
+                            hasLifecycle = true;
+                            open.Add(id);
+                            break;
+                        case "task_complete" or "turn_complete" or "turn_aborted":
+                            hasLifecycle = true;
+                            if (id.Length == 0) open.Clear();
+                            else open.Remove(id);
+                            break;
+                    }
+                }
+                if (!hasLifecycle || open.Count != 0) return false;
             }
             return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or System.Text.Json.JsonException) { return false; }
+        finally { foreach (var app in apps) app.Dispose(); }
+    }
+
+    internal static async Task<bool> CloseIdle()
+    {
+        var apps = Running();
+        try
+        {
+            foreach (var app in apps)
+                if (!app.HasExited && app.MainWindowHandle != IntPtr.Zero) app.CloseMainWindow();
+            if (apps.Length > 0) await Task.Delay(TimeSpan.FromSeconds(2));
+            if (!await Task.Run(IsIdle)) return false;
+
+            // Limit termination to the installed Codex Desktop package, including its tray process.
+            var remaining = Running();
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                foreach (var app in remaining)
+                {
+                    try { if (!app.HasExited) app.Kill(); }
+                    catch (InvalidOperationException) when (app.HasExited) { }
+                }
+                await Task.WhenAll(remaining.Select(app => app.WaitForExitAsync(timeout.Token)));
+                return !IsRunning();
+            }
+            finally { foreach (var app in remaining) app.Dispose(); }
         }
         finally { foreach (var app in apps) app.Dispose(); }
     }
