@@ -32,15 +32,15 @@ sealed class Switcher : Form
     readonly ListBox accounts = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 62, BorderStyle = BorderStyle.None };
     readonly Label status = new() { AutoEllipsis = true, Dock = DockStyle.Fill };
     readonly Label identity = new() { AutoSize = true, MaximumSize = new Size(480, 0), Font = new Font("Segoe UI", 13, FontStyle.Bold) };
-    readonly Label activeBadge = new() { Text = "ACTIVE", AutoSize = true };
+    readonly Label activeBadge = new() { Text = "✓ ACTIVE", AutoSize = true };
     readonly Label metadata = new() { AutoSize = true };
     readonly RestartToggle restart = new();
     readonly ProgressBar loading = new() { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 28, Width = 70, Height = 6, Visible = false, Anchor = AnchorStyles.Right };
     readonly Button activate = new() { Text = "Switch account" };
     readonly Button add = new PlusButton() { Text = "+", AccessibleName = "Add account" };
     readonly Button update = new DownloadButton() { AccessibleName = "Download update", Visible = false };
-    readonly Limit primary = new("5-hour limit");
-    readonly Limit weekly = new("Weekly limit");
+    readonly Limit primary = new("5-hour limit", "bolt");
+    readonly Limit weekly = new("Weekly limit", "calendar");
     bool busy;
     bool refreshAfterActivation;
     ContextMenuStrip? updateMenu;
@@ -108,7 +108,10 @@ sealed class Switcher : Form
         var listHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
         listHeader.ColumnStyles.Add(new(SizeType.Percent, 100));
         listHeader.ColumnStyles.Add(new(SizeType.AutoSize));
-        listHeader.Controls.Add(new Label { Text = "Accounts", Font = new Font("Segoe UI", 11, FontStyle.Bold), AutoSize = true, Anchor = AnchorStyles.Left });
+        var accountsTitle = new Label { Text = "Accounts", Font = new Font("Segoe UI", 11, FontStyle.Bold),
+            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(23, 0, 0, 0), Margin = Padding.Empty };
+        accountsTitle.Paint += (_, e) => DrawGlyph(e.Graphics, "user", 0, (accountsTitle.Height - 16) / 2, Muted);
+        listHeader.Controls.Add(accountsTitle);
         Style(add, false);
         add.Anchor = AnchorStyles.Right;
         add.AutoSize = false;
@@ -127,6 +130,8 @@ sealed class Switcher : Form
         split.Controls.Add(card);
         Style(activate, true);
         activate.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+        activate.Padding = new Padding(26, 0, 8, 0);
+        activate.Paint += (_, e) => DrawGlyph(e.Graphics, "switch", 10, (activate.Height - 16) / 2, Color.White);
         var identityRow = new TableLayoutPanel { Width = 390, Height = 49, ColumnCount = 2, Margin = Padding.Empty };
         identityRow.ColumnStyles.Add(new(SizeType.Percent, 100));
         identityRow.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -149,6 +154,8 @@ sealed class Switcher : Form
         switchRow.Controls.Add(restart);
         switchRow.Controls.Add(activate);
         metadata.Margin = new Padding(0, 0, 0, 14);
+        metadata.Padding = new Padding(23, 0, 0, 0);
+        metadata.Paint += (_, e) => DrawGlyph(e.Graphics, "card", 0, (metadata.Height - 16) / 2, Muted);
         activate.Margin = Padding.Empty;
         restart.Margin = Padding.Empty;
         primary.Margin = weekly.Margin = new Padding(0, 0, 0, 8);
@@ -306,7 +313,8 @@ sealed class Switcher : Form
             using var stripe = new SolidBrush(Mint);
             e.Graphics.FillRectangle(stripe, e.Bounds.X, e.Bounds.Y + 6, 3, e.Bounds.Height - 12);
         }
-        var title = new Rectangle(e.Bounds.X + 11, e.Bounds.Y + 7, e.Bounds.Width - (a.Active ? 94 : 22), 23);
+        DrawGlyph(e.Graphics, "user", e.Bounds.X + 11, e.Bounds.Y + 22, a.Active ? Mint : Muted);
+        var title = new Rectangle(e.Bounds.X + 34, e.Bounds.Y + 7, Math.Max(0, e.Bounds.Width - (a.Active ? 127 : 45)), 23);
         TextRenderer.DrawText(e.Graphics, a.Alias.Length == 0 ? a.Email : a.Alias, Font, title, Ink, TextFormatFlags.EndEllipsis);
         var subtitle = new Rectangle(title.X, title.Y + 24, title.Width, 20);
         string label = a.Plan;
@@ -314,10 +322,11 @@ sealed class Switcher : Form
         TextRenderer.DrawText(e.Graphics, label, Font, subtitle, Muted, TextFormatFlags.EndEllipsis);
         if (a.Active)
         {
-            var badge = new Rectangle(e.Bounds.Right - 73, e.Bounds.Y + 19, 62, 24);
+            var badge = new Rectangle(e.Bounds.Right - 83, e.Bounds.Y + 19, 72, 24);
             using var badgeFill = new SolidBrush(Color.FromArgb(31, 78, 70));
             e.Graphics.FillRectangle(badgeFill, badge);
-            TextRenderer.DrawText(e.Graphics, "ACTIVE", Font, badge, Mint,
+            DrawGlyph(e.Graphics, "check", badge.Left + 4, badge.Top + 4, Mint);
+            TextRenderer.DrawText(e.Graphics, "ACTIVE", Font, Rectangle.FromLTRB(badge.Left + 18, badge.Top, badge.Right, badge.Bottom), Mint,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         e.DrawFocusRectangle();
@@ -447,7 +456,7 @@ sealed class Switcher : Form
             Text = "Restart Codex";
             AccessibleName = "Restart Codex after switching accounts";
             Checked = true;
-            Size = new Size(152, 32);
+            Size = new Size(174, 32);
             Cursor = Cursors.Hand;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             CheckedChanged += (_, _) => Invalidate();
@@ -463,7 +472,8 @@ sealed class Switcher : Form
             e.Graphics.FillEllipse(track, 17, 7, 18, 18);
             e.Graphics.FillRectangle(track, 9, 7, 17, 18);
             e.Graphics.FillEllipse(thumb, Checked ? 18 : 3, 10, 12, 12);
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(43, 0, Width - 43, Height),
+            DrawGlyph(e.Graphics, "restart", 43, (Height - 16) / 2, Muted);
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(62, 0, Width - 62, Height),
                 Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle);
         }
@@ -507,9 +517,63 @@ sealed class Switcher : Form
         }
     }
 
+    static void DrawGlyph(Graphics graphics, string name, int x, int y, Color color)
+    {
+        var state = graphics.Save();
+        try
+        {
+            graphics.TranslateTransform(x, y);
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var pen = new Pen(color, 1.5f)
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                EndCap = System.Drawing.Drawing2D.LineCap.Round,
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+            };
+            void Line(params Point[] points) => graphics.DrawLines(pen, points);
+            switch (name)
+            {
+                case "user":
+                    graphics.DrawEllipse(pen, 5, 1, 6, 6);
+                    graphics.DrawArc(pen, 2, 9, 12, 9, 180, 180);
+                    break;
+                case "card":
+                    graphics.DrawRectangle(pen, 1, 3, 14, 10);
+                    Line(new(1, 7), new(15, 7));
+                    break;
+                case "bolt":
+                    Line(new(9, 1), new(3, 9), new(8, 9), new(7, 15), new(13, 7), new(8, 7), new(9, 1));
+                    break;
+                case "calendar":
+                    graphics.DrawRectangle(pen, 2, 3, 12, 11);
+                    Line(new(2, 7), new(14, 7));
+                    Line(new(5, 1), new(5, 5));
+                    Line(new(11, 1), new(11, 5));
+                    break;
+                case "clock":
+                    graphics.DrawEllipse(pen, 2, 2, 12, 12);
+                    Line(new(8, 4), new(8, 8), new(11, 9));
+                    break;
+                case "check":
+                    Line(new(3, 8), new(6, 11), new(13, 4));
+                    break;
+                case "restart":
+                    graphics.DrawArc(pen, 2, 2, 12, 12, -55, 295);
+                    Line(new(14, 2), new(14, 7), new(9, 7));
+                    break;
+                case "switch":
+                    Line(new(2, 5), new(14, 5), new(11, 2));
+                    Line(new(14, 11), new(2, 11), new(5, 14));
+                    break;
+            }
+        }
+        finally { graphics.Restore(state); }
+    }
+
     sealed class Limit : Panel
     {
         readonly string title;
+        readonly string glyph;
         double? remaining;
         string countdown = "";
         string scheduled = "";
@@ -517,9 +581,10 @@ sealed class Switcher : Form
         readonly Font labelFont = new("Segoe UI", 10, FontStyle.Bold);
         readonly Font metricFont = new("Segoe UI", 17, FontStyle.Bold);
         readonly System.Windows.Forms.Timer motion = new() { Interval = 16 };
-        internal Limit(string title)
+        internal Limit(string title, string glyph)
         {
             this.title = title;
+            this.glyph = glyph;
             Size = new Size(370, 78);
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Surface;
@@ -562,7 +627,8 @@ sealed class Switcher : Form
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            TextRenderer.DrawText(e.Graphics, title, labelFont, new Rectangle(0, 0, Width, 31), Ink,
+            DrawGlyph(e.Graphics, glyph, 0, 7, Muted);
+            TextRenderer.DrawText(e.Graphics, title, labelFont, new Rectangle(23, 0, Math.Max(0, Width - 86), 31), Ink,
                 TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
             Color tone = displayed switch
             {
@@ -586,15 +652,22 @@ sealed class Switcher : Form
                 return;
             }
 
-            int badgeWidth = Math.Min(Width, TextRenderer.MeasureText(countdown, labelFont).Width + 18);
+            int badgeWidth = Math.Min(Width, TextRenderer.MeasureText(countdown, labelFont).Width + 36);
             using var badge = new SolidBrush(Color.FromArgb(51, 45, 70));
             e.Graphics.FillRectangle(badge, 0, 49, badgeWidth, 25);
-            TextRenderer.DrawText(e.Graphics, countdown, labelFont, new Rectangle(8, 49, Math.Max(0, badgeWidth - 16), 25),
+            DrawGlyph(e.Graphics, "clock", 5, 53, Muted);
+            TextRenderer.DrawText(e.Graphics, countdown, labelFont, new Rectangle(25, 49, Math.Max(0, badgeWidth - 30), 25),
                 Ink, resetFlags);
             int dateLeft = badgeWidth + 12;
-            if (Width > dateLeft)
-                TextRenderer.DrawText(e.Graphics, scheduled, Font, new Rectangle(dateLeft, 49, Width - dateLeft, 25),
-                    Muted, resetFlags | TextFormatFlags.Right);
+            if (Width > dateLeft + 20)
+            {
+                int groupWidth = Math.Min(Width - dateLeft, TextRenderer.MeasureText(scheduled, Font, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 22);
+                int start = Width - groupWidth;
+                DrawGlyph(e.Graphics, "calendar", start, 53, Muted);
+                TextRenderer.DrawText(e.Graphics, scheduled, Font, new Rectangle(start + 22, 49, groupWidth - 22, 25),
+                    Muted, resetFlags);
+            }
         }
     }
 }
