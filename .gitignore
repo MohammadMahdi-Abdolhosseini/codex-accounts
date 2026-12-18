@@ -1,0 +1,9 @@
+artifacts/
+**/bin/
+**/obj/
+.vs/
+*.user
+.env
+auth.json
+*.auth.json
+accounts/
