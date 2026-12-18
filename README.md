@@ -1,7 +1,5 @@
 <p align="center">
-  <img src="packaging/app-icon.png" width="72" height="72" alt="Codex Accounts app icon">
-  &nbsp;&nbsp;
-  <img src="docs/openai-codex-icon.png" width="64" height="64" alt="OpenAI Codex desktop app icon">
+  <img src="docs/readme-icons.png" width="156" height="72" alt="Codex Accounts and OpenAI Codex desktop icons">
 </p>
 
 <h1 align="center">Codex Accounts</h1>
