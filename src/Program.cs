@@ -6,8 +6,37 @@ static class Program
     [STAThread]
     static void Main()
     {
-        ApplicationConfiguration.Initialize();
-        Application.Run(new Switcher());
+        const string instance = @"Local\CodexAccounts.Instance";
+        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, instance + ".Activate");
+        using var gate = new Mutex(false, instance);
+        try
+        {
+            if (!gate.WaitOne(0))
+            {
+                wake.Set();
+                return;
+            }
+        }
+        catch (AbandonedMutexException) { }
+
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            using var window = new Switcher();
+            using var activation = new System.Windows.Forms.Timer { Interval = 120 };
+            activation.Tick += (_, _) =>
+            {
+                if (!wake.WaitOne(0)) return;
+                if (window.WindowState == FormWindowState.Minimized)
+                {
+                    window.WindowState = FormWindowState.Normal;
+                }
+                window.Activate();
+            };
+            activation.Start();
+            Application.Run(window);
+        }
+        finally { gate.ReleaseMutex(); }
     }
 }
 
@@ -43,7 +72,7 @@ sealed class Switcher : Form
     readonly Limit weekly = new("Weekly limit", "calendar");
     bool busy;
     bool refreshAfterActivation;
-    ContextMenuStrip? updateMenu;
+    readonly ContextMenuStrip updateMenu = new() { ShowImageMargin = false };
     bool previewUpdate;
     Account? Selected => accounts.SelectedItem as Account;
 
@@ -69,6 +98,8 @@ sealed class Switcher : Form
         BackColor = Canvas;
         accounts.BackColor = Surface;
         metadata.ForeColor = Muted;
+        updateMenu.BackColor = Surface;
+        updateMenu.ForeColor = Ink;
         status.ForeColor = Muted;
         status.TextAlign = ContentAlignment.MiddleLeft;
         status.Margin = Padding.Empty;
@@ -139,6 +170,8 @@ sealed class Switcher : Form
         identityRow.ColumnStyles.Add(new(SizeType.AutoSize));
         identity.Dock = DockStyle.Fill;
         identity.Margin = Padding.Empty;
+        identity.Padding = new Padding(23, 0, 0, 0);
+        identity.Paint += (_, e) => DrawGlyph(e.Graphics, "user", 0, (identity.Height - 16) / 2, Muted);
         activeBadge.Margin = Padding.Empty;
         identity.AutoEllipsis = true;
         identity.TextAlign = ContentAlignment.MiddleLeft;
@@ -196,7 +229,7 @@ sealed class Switcher : Form
         Activated += (_, _) => refreshAfterActivation = true;
         Resize += (_, _) =>
         {
-            if (WindowState == FormWindowState.Minimized) updateMenu?.Close();
+            if (WindowState == FormWindowState.Minimized) updateMenu.Close();
         };
         clock.Tick += async (_, _) =>
         {
@@ -207,7 +240,7 @@ sealed class Switcher : Form
             await RefreshInBackground(windowFocused: focused);
         };
         clock.Start();
-        Disposed += (_, _) => { clock.Dispose(); tips.Dispose(); };
+        Disposed += (_, _) => { clock.Dispose(); tips.Dispose(); updateMenu.Dispose(); };
         add.Click += async (_, _) => await Work(async () =>
         {
             status.Text = "Finish signing in in your browser.";
@@ -217,8 +250,9 @@ sealed class Switcher : Form
         });
         update.Click += (_, _) =>
         {
-            updateMenu?.Close();
-            var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = Ink, ShowImageMargin = false };
+            updateMenu.Close();
+            var menu = updateMenu;
+            while (menu.Items.Count > 0) menu.Items[0].Dispose();
             if (appUpdate is { } version)
                 menu.Items.Add($"Download Codex Accounts {version.ToString(3)}", null, (_, _) =>
                     Launch($"{Releases}/download/v{version.ToString(3)}/CodexAccounts.exe"));
@@ -235,10 +269,7 @@ sealed class Switcher : Form
                 }));
             else if (previewUpdate)
                 menu.Items.Add("Install codex-auth · preview").Enabled = false;
-            updateMenu = menu;
-            menu.Closed += (_, _) => { updateMenu = null; menu.Dispose(); };
             if (menu.Items.Count > 0) menu.Show(update, new Point(update.Width, update.Height), ToolStripDropDownDirection.BelowLeft);
-            else { updateMenu = null; menu.Dispose(); }
         };
         activate.Click += async (_, _) =>
         {
