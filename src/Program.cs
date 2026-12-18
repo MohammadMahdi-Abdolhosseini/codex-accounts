@@ -75,7 +75,7 @@ sealed class Switcher : Form
             root.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
         Controls.Add(root);
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(42, 37, 59),
-            ColumnCount = 3, RowCount = 1, Margin = new Padding(3, 3, 3, 12), Padding = new Padding(16, 0, 10, 0) };
+            ColumnCount = 3, RowCount = 1, Margin = new Padding(0, 0, 0, 14), Padding = new Padding(16, 0, 10, 0) };
         header.ColumnStyles.Add(new(SizeType.Absolute, 68));
         header.ColumnStyles.Add(new(SizeType.Percent, 100));
         header.ColumnStyles.Add(new(SizeType.Absolute, 46));
@@ -98,11 +98,11 @@ sealed class Switcher : Form
         tips.SetToolTip(update, "Updates");
         header.Controls.Add(update, 2, 0);
         root.Controls.Add(header);
-        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         split.ColumnStyles.Add(new(SizeType.Percent, 41));
         split.ColumnStyles.Add(new(SizeType.Percent, 59));
         root.Controls.Add(split);
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Surface, Padding = new Padding(14), RowCount = 2 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Surface, Padding = new Padding(16), Margin = new Padding(0, 0, 6, 0), RowCount = 2 };
         left.RowStyles.Add(new(SizeType.Absolute, 43));
         left.RowStyles.Add(new(SizeType.Percent, 100));
         var listHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
@@ -119,10 +119,11 @@ sealed class Switcher : Form
         tips.SetToolTip(add, "Add account");
         listHeader.Controls.Add(add);
         left.Controls.Add(listHeader);
+        accounts.Margin = Padding.Empty;
         left.Controls.Add(accounts);
         split.Controls.Add(left);
         var card = new BufferedTable { ColumnCount = 1, RowCount = 6, Dock = DockStyle.Fill,
-            BackColor = Surface, Padding = new Padding(22, 16, 22, 16), AutoScroll = true };
+            BackColor = Surface, Padding = new Padding(24, 16, 24, 16), Margin = new Padding(6, 0, 0, 0), AutoScroll = true };
         split.Controls.Add(card);
         Style(activate, true);
         activate.Font = new Font("Segoe UI", 10, FontStyle.Bold);
@@ -130,6 +131,8 @@ sealed class Switcher : Form
         identityRow.ColumnStyles.Add(new(SizeType.Percent, 100));
         identityRow.ColumnStyles.Add(new(SizeType.AutoSize));
         identity.Dock = DockStyle.Fill;
+        identity.Margin = Padding.Empty;
+        activeBadge.Margin = Padding.Empty;
         identity.AutoEllipsis = true;
         identity.TextAlign = ContentAlignment.MiddleLeft;
         activeBadge.Anchor = AnchorStyles.Right;
@@ -145,7 +148,10 @@ sealed class Switcher : Form
         activate.Anchor = AnchorStyles.Right;
         switchRow.Controls.Add(restart);
         switchRow.Controls.Add(activate);
-        metadata.Margin = new Padding(3, 0, 3, 14);
+        metadata.Margin = new Padding(0, 0, 0, 14);
+        activate.Margin = Padding.Empty;
+        restart.Margin = Padding.Empty;
+        primary.Margin = weekly.Margin = new Padding(0, 0, 0, 8);
         switchRow.Margin = new Padding(0, 10, 0, 0);
         card.ColumnStyles.Add(new(SizeType.Percent, 100));
         foreach (var control in new Control[] { identityRow, metadata, primary, weekly, switchRow })
@@ -505,7 +511,8 @@ sealed class Switcher : Form
     {
         readonly string title;
         double? remaining;
-        string note = "";
+        string countdown = "";
+        string scheduled = "";
         double displayed;
         readonly Font labelFont = new("Segoe UI", 10, FontStyle.Bold);
         readonly Font metricFont = new("Segoe UI", 17, FontStyle.Bold);
@@ -531,15 +538,18 @@ sealed class Switcher : Form
             var match = Regex.Match(source ?? "", @"^([\d.,]+)% used.* · resets (.+)$");
             remaining = match.Success && double.TryParse(match.Groups[1].Value, out var used)
                 ? Math.Clamp(100 - used, 0, 100) : null;
-            string next = "Usage unavailable";
-            if (remaining.HasValue)
+            string next = remaining.HasValue ? "Reset time unavailable" : "Usage unavailable";
+            string date = "";
+            if (remaining.HasValue && DateTimeOffset.TryParse(match.Groups[2].Value, out var reset))
             {
-                next = DateTimeOffset.TryParse(match.Groups[2].Value, out var reset)
-                    ? $"Resets in {Remaining(match.Groups[2].Value)} · {reset.ToLocalTime():ddd, MMM d} at {reset.ToLocalTime().ToString("t")}"
-                    : "Reset time unavailable";
+                var local = reset.ToLocalTime();
+                next = reset <= DateTimeOffset.Now ? "Reset due" : $"Resets in {Remaining(match.Groups[2].Value)}";
+                date = $"{local:ddd, MMM d} · {local.ToString("t")}";
             }
-            bool changed = next != note;
-            note = next;
+            bool changed = next != countdown || date != scheduled;
+            countdown = next;
+            scheduled = date;
+            AccessibleDescription = string.Join(". ", new[] { countdown, scheduled }.Where(text => text.Length > 0));
             if (Math.Abs((remaining ?? 0) - displayed) >= 0.25)
             {
                 if (!motion.Enabled) motion.Start();
@@ -552,7 +562,8 @@ sealed class Switcher : Form
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            TextRenderer.DrawText(e.Graphics, title, labelFont, new Point(0, 3), Ink);
+            TextRenderer.DrawText(e.Graphics, title, labelFont, new Rectangle(0, 0, Width, 31), Ink,
+                TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
             Color tone = displayed switch
             {
                 <= 15 => Color.FromArgb(255, 117, 139),
@@ -561,14 +572,29 @@ sealed class Switcher : Form
             };
             if (remaining.HasValue)
                 TextRenderer.DrawText(e.Graphics, $"{displayed:0}%", metricFont,
-                    new Rectangle(0, 0, Width, 31), tone, TextFormatFlags.Right);
+                    new Rectangle(0, 0, Width, 31), tone, TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
             using var track = new SolidBrush(Color.FromArgb(58, 53, 78));
             using var fill = new SolidBrush(tone);
             int barWidth = Width;
             e.Graphics.FillRectangle(track, 0, 34, barWidth, 10);
             if (remaining.HasValue) e.Graphics.FillRectangle(fill, 0, 34, (float)(barWidth * displayed / 100), 10);
-            TextRenderer.DrawText(e.Graphics, note, Font,
-                new Rectangle(0, 48, Width, 22), Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            const TextFormatFlags resetFlags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine
+                | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            if (scheduled.Length == 0)
+            {
+                TextRenderer.DrawText(e.Graphics, countdown, Font, new Rectangle(0, 49, Width, 25), Muted, resetFlags);
+                return;
+            }
+
+            int badgeWidth = Math.Min(Width, TextRenderer.MeasureText(countdown, labelFont).Width + 18);
+            using var badge = new SolidBrush(Color.FromArgb(51, 45, 70));
+            e.Graphics.FillRectangle(badge, 0, 49, badgeWidth, 25);
+            TextRenderer.DrawText(e.Graphics, countdown, labelFont, new Rectangle(8, 49, Math.Max(0, badgeWidth - 16), 25),
+                Ink, resetFlags);
+            int dateLeft = badgeWidth + 12;
+            if (Width > dateLeft)
+                TextRenderer.DrawText(e.Graphics, scheduled, Font, new Rectangle(dateLeft, 49, Width - dateLeft, 25),
+                    Muted, resetFlags | TextFormatFlags.Right);
         }
     }
 }
