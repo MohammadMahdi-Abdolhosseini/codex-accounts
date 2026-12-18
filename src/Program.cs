@@ -22,6 +22,10 @@ sealed class Switcher : Form
     readonly System.Windows.Forms.Timer clock = new() { Interval = 1000 };
     readonly ToolTip tips = new();
     AuthTool.Release? available;
+    Version? appUpdate;
+    static readonly Version AppVersion = typeof(Switcher).Assembly.GetName().Version!;
+    static readonly HttpClient Updates = new() { Timeout = TimeSpan.FromSeconds(10) };
+    const string Releases = "https://github.com/MohammadMahdi-Abdolhosseini/codex-accounts/releases";
     DateTime nextLive = DateTime.MinValue;
     DateTime nextUpdate = DateTime.MinValue;
     readonly AuthTool tool = new();
@@ -34,7 +38,7 @@ sealed class Switcher : Form
     readonly ProgressBar loading = new() { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 28, Width = 70, Height = 6, Visible = false, Anchor = AnchorStyles.Right };
     readonly Button activate = new() { Text = "Switch account" };
     readonly Button add = new PlusButton() { Text = "+", AccessibleName = "Add account" };
-    readonly Button update = new() { Text = "↓", AccessibleName = "Download update", Visible = false };
+    readonly Button update = new DownloadButton() { AccessibleName = "Download update", Visible = false };
     readonly Limit primary = new("5-hour limit");
     readonly Limit weekly = new("Weekly limit");
     bool busy;
@@ -49,8 +53,7 @@ sealed class Switcher : Form
         {
             if (e.KeyData != (Keys.Control | Keys.Shift | Keys.U)) return;
             previewUpdate = !previewUpdate;
-            if (available is null)
-                tips.SetToolTip(update, previewUpdate ? "Download update (preview)" : "");
+            tips.SetToolTip(update, "Updates");
             Render();
             e.SuppressKeyPress = true;
         };
@@ -65,8 +68,8 @@ sealed class Switcher : Form
         accounts.BackColor = Surface;
         metadata.ForeColor = Muted;
         status.ForeColor = Muted;
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 4 };
-        foreach (int height in new[] { 78, 56, 0, 30 })
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 3 };
+        foreach (int height in new[] { 90, 0, 30 })
             root.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
         Controls.Add(root);
         var banner = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(42, 37, 59), WrapContents = false, Padding = new Padding(16, 8, 0, 0) };
@@ -78,16 +81,21 @@ sealed class Switcher : Form
         Disposed += (_, _) => image.Dispose();
         banner.Controls.Add(new Label { Text = "Codex Accounts", AutoSize = true, ForeColor = Color.White,
             Font = new Font("Segoe UI", 23, FontStyle.Bold), Margin = new Padding(0, 8, 0, 0) });
-        root.Controls.Add(banner);
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0), WrapContents = false };
-        root.Controls.Add(tools);
-        update.VisibleChanged += (_, _) => root.RowStyles[1].Height = update.Visible ? 56 : 12;
-        root.RowStyles[1].Height = 12;
-        foreach (var b in new[] { update })
-        {
-            Style(b, false);
-            tools.Controls.Add(b);
-        }
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = banner.BackColor,
+            ColumnCount = 2, RowCount = 1, Margin = new Padding(3, 3, 3, 12) };
+        header.ColumnStyles.Add(new(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new(SizeType.Absolute, 66));
+        banner.Margin = Padding.Empty;
+        header.Controls.Add(banner, 0, 0);
+        Style(update, false);
+        update.AutoSize = false;
+        update.Size = new Size(46, 46);
+        update.Padding = Padding.Empty;
+        update.Margin = Padding.Empty;
+        update.Anchor = AnchorStyles.None;
+        tips.SetToolTip(update, "Updates");
+        header.Controls.Add(update, 1, 0);
+        root.Controls.Add(header);
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         split.ColumnStyles.Add(new(SizeType.Percent, 41));
         split.ColumnStyles.Add(new(SizeType.Percent, 59));
@@ -182,19 +190,29 @@ sealed class Switcher : Form
             await Reload();
             nextLive = DateTime.UtcNow;
         });
-        update.Click += async (_, _) => await Work(async () =>
+        update.Click += (_, _) =>
         {
-            if (available is not { } release)
-            {
-                status.Text = "Download update preview. No update was installed.";
-                return;
-            }
-            status.Text = $"Installing codex-auth {release.Version}…";
-            await tool.Install(release);
-            available = null;
-            await Reload();
-            status.Text = $"Installed codex-auth {release.Version}.";
-        });
+            var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = Ink, ShowImageMargin = false };
+            if (appUpdate is { } version)
+                menu.Items.Add($"Download Codex Accounts {version.ToString(3)}", null, (_, _) =>
+                    Launch($"{Releases}/download/v{version.ToString(3)}/CodexAccounts.exe"));
+            else if (previewUpdate)
+                menu.Items.Add("Download Codex Accounts · preview").Enabled = false;
+            if (available is { } release)
+                menu.Items.Add($"Install codex-auth {release.Version}", null, async (_, _) => await Work(async () =>
+                {
+                    status.Text = $"Installing codex-auth {release.Version}…";
+                    await tool.Install(release);
+                    available = null;
+                    await Reload();
+                    status.Text = $"Installed codex-auth {release.Version}.";
+                }));
+            else if (previewUpdate)
+                menu.Items.Add("Install codex-auth · preview").Enabled = false;
+            menu.Closed += (_, _) => menu.Dispose();
+            if (menu.Items.Count > 0) menu.Show(update, new Point(update.Width, update.Height), ToolStripDropDownDirection.BelowLeft);
+            else menu.Dispose();
+        };
         activate.Click += async (_, _) =>
         {
             if (Selected is not { Active: false } account) return;
@@ -351,7 +369,22 @@ sealed class Switcher : Form
                     var release = await tool.Latest();
                     var installed = await tool.Version();
                     available = Version.Parse(release.Version) > Version.Parse(installed) ? release : null;
-                    tips.SetToolTip(update, available is null ? "" : $"Download codex-auth {available.Version}");
+
+                }
+                catch (Exception) { nextUpdate = now.AddMinutes(15); }
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get,
+                        "https://api.github.com/repos/MohammadMahdi-Abdolhosseini/codex-accounts/releases/latest");
+                    request.Headers.UserAgent.ParseAdd("CodexAccounts/" + AppVersion.ToString(3));
+                    using var response = await Updates.SendAsync(request);
+                    response.EnsureSuccessStatusCode();
+                    using var release = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                    string tag = release.RootElement.Field("tag_name").Text();
+                    appUpdate = Version.TryParse(tag.TrimStart('v'), out var version) && version.Build >= 0
+                        && version > new Version(AppVersion.Major, AppVersion.Minor, AppVersion.Build)
+                        && release.RootElement.Field("assets").EnumerateArray().Any(asset =>
+                            asset.Field("name").Text() == "CodexAccounts.exe") ? version : null;
                 }
                 catch (Exception) { nextUpdate = now.AddMinutes(15); }
             }
@@ -373,7 +406,7 @@ sealed class Switcher : Form
     {
         var a = Selected;
         add.Enabled = !busy && tool.Find() is not null;
-        update.Visible = previewUpdate || available is not null;
+        update.Visible = previewUpdate || available is not null || appUpdate is not null;
         update.Enabled = !busy;
         activate.Visible = restart.Visible = a is { Active: false };
         activate.Text = busy ? "Please wait…" : "Switch account";
@@ -422,6 +455,24 @@ sealed class Switcher : Form
     sealed class BufferedTable : TableLayoutPanel
     {
         internal BufferedTable() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    sealed class DownloadButton : Button
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var bounds = ClientRectangle;
+            e.Graphics.Clear(Enabled && bounds.Contains(PointToClient(MousePosition))
+                ? Color.FromArgb(75, 66, 104) : BackColor);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var pen = new Pen(Enabled ? Ink : Muted, 2);
+            int x = bounds.Width / 2, y = bounds.Height / 2;
+            e.Graphics.DrawLine(pen, x, y - 10, x, y + 3);
+            e.Graphics.DrawLines(pen, [new Point(x - 5, y - 2), new Point(x, y + 3), new Point(x + 5, y - 2)]);
+            e.Graphics.DrawLines(pen, [new Point(x - 9, y + 4), new Point(x - 9, y + 9),
+                new Point(x + 9, y + 9), new Point(x + 9, y + 4)]);
+            if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -3));
+        }
     }
 
     sealed class PlusButton : Button

@@ -16,7 +16,7 @@ Switch Codex accounts on Windows and see what each account has left before you s
 
 **Restart Codex** checks local session activity before closing the desktop app. If it detects an unfinished turn or cannot verify activity, stop the work in Codex and select **Retry**. If Codex appears idle, the switcher closes it, including a tray instance, before switching and reopening it. Local session records are a best-effort activity signal.
 
-Press **Ctrl+Shift+U** to preview the download icon below the header. Clicking a preview does not install anything.
+When an update is available, the download button appears at the right of the header. Its menu lists Codex Accounts downloads from GitHub and codex-auth updates separately. Press **Ctrl+Shift+U** to preview the button and menu.
 
 Usage refreshes automatically through codex-auth using your saved sign-ins. Keep your Codex authentication files private.
 
