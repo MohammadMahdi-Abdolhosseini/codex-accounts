@@ -1,8 +1,7 @@
-<p align="center">
-  <img src="docs/readme-icons.png" width="156" height="83" alt="Codex Accounts and OpenAI Codex desktop icons">
-</p>
-
-<h1 align="center">Codex Accounts</h1>
+<h1 align="center">
+  <img src="docs/readme-brand.png" width="144" height="68" alt="Codex Accounts and OpenAI Codex desktop icons"><br>
+  Codex Accounts
+</h1>
 
 <p align="center">An independent account switcher for <strong>OpenAI Codex</strong>. See your usage limits at a glance.</p>
 
