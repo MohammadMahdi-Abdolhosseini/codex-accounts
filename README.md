@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme-icons.png" width="156" height="72" alt="Codex Accounts and OpenAI Codex desktop icons">
+  <img src="docs/readme-icons.png" width="126" height="72" alt="Codex Accounts and OpenAI Codex desktop icons">
 </p>
 
 <h1 align="center">Codex Accounts</h1>
