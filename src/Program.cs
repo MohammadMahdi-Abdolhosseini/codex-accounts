@@ -55,18 +55,18 @@ sealed class Switcher : Form
         metadata.ForeColor = Muted;
         status.ForeColor = Muted;
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 4 };
-        foreach (int height in new[] { 70, 56, 0, 30 })
+        foreach (int height in new[] { 78, 56, 0, 30 })
             root.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
         Controls.Add(root);
-        var banner = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Purple, WrapContents = false, Padding = new Padding(18, 12, 0, 0) };
+        var banner = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(42, 37, 59), WrapContents = false, Padding = new Padding(16, 8, 0, 0) };
         using var iconStream = typeof(Switcher).Assembly.GetManifestResourceStream("CodexAccounts.AppIcon")!;
         using var originalIcon = Image.FromStream(iconStream);
         var image = new Bitmap(originalIcon);
-        banner.Controls.Add(new PictureBox { Image = image, Size = new Size(42, 42), SizeMode = PictureBoxSizeMode.Zoom,
+        banner.Controls.Add(new PictureBox { Image = image, Size = new Size(56, 56), SizeMode = PictureBoxSizeMode.Zoom,
             Margin = new Padding(0, 0, 12, 0) });
         Disposed += (_, _) => image.Dispose();
         banner.Controls.Add(new Label { Text = "Codex Accounts", AutoSize = true, ForeColor = Color.White,
-            Font = new Font("Segoe UI", 23, FontStyle.Bold), Margin = Padding.Empty });
+            Font = new Font("Segoe UI", 23, FontStyle.Bold), Margin = new Padding(0, 8, 0, 0) });
         root.Controls.Add(banner);
         var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0), WrapContents = false };
         root.Controls.Add(tools);
@@ -104,6 +104,7 @@ sealed class Switcher : Form
             BackColor = Surface, Padding = new Padding(22, 16, 22, 16), AutoScroll = true };
         split.Controls.Add(card);
         Style(activate, true);
+        activate.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         var identityRow = new TableLayoutPanel { Width = 390, Height = 49, ColumnCount = 2, Margin = Padding.Empty };
         identityRow.ColumnStyles.Add(new(SizeType.Percent, 100));
         identityRow.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -184,7 +185,26 @@ sealed class Switcher : Form
             if (Selected is not { Active: false } account) return;
             await Work(async () =>
             {
-                bool closed = restart.Checked && await Desktop.CloseRunning();
+                bool closed = false;
+                if (restart.Checked)
+                {
+                    status.Text = "Waiting for Codex to close…";
+                    closed = await Desktop.CloseRunning();
+                    if (!closed && Desktop.IsRunning())
+                    {
+                        while (Desktop.IsRunning())
+                        {
+                            if (MessageBox.Show(this,
+                                "Codex is still running. In the Windows notification area, right-click the Codex icon and choose Quit, then click Retry.",
+                                Text, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry)
+                            {
+                                status.Text = "Switch cancelled.";
+                                return;
+                            }
+                        }
+                        closed = true;
+                    }
+                }
                 Account switched;
                 try { switched = await tool.Switch(account); }
                 finally { if (closed) Desktop.Open(); }
@@ -408,6 +428,7 @@ sealed class Switcher : Form
         double? remaining;
         string note = "";
         double displayed;
+        readonly Font labelFont = new("Segoe UI", 10, FontStyle.Bold);
         readonly Font metricFont = new("Segoe UI", 17, FontStyle.Bold);
         readonly System.Windows.Forms.Timer motion = new() { Interval = 16 };
         internal Limit(string title)
@@ -423,7 +444,7 @@ sealed class Switcher : Form
                 if (Math.Abs(target - displayed) < 0.25) { displayed = target; motion.Stop(); }
                 Invalidate();
             };
-            Disposed += (_, _) => { motion.Dispose(); metricFont.Dispose(); };
+            Disposed += (_, _) => { motion.Dispose(); metricFont.Dispose(); labelFont.Dispose(); };
         }
 
         internal void Set(string? source)
@@ -439,14 +460,14 @@ sealed class Switcher : Form
                 if (!motion.Enabled) motion.Start();
             }
             else { displayed = remaining ?? 0; motion.Stop(); }
-            AccessibleName = remaining.HasValue ? $"{title}, {remaining:0.#}% remaining" : $"{title}, usage unavailable";
+            AccessibleName = remaining.HasValue ? $"{title}, {remaining:0}% remaining" : $"{title}, usage unavailable";
             if (changed) Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            TextRenderer.DrawText(e.Graphics, title, Font, new Point(0, 3), Ink);
+            TextRenderer.DrawText(e.Graphics, title, labelFont, new Point(0, 3), Ink);
             Color tone = displayed switch
             {
                 <= 15 => Color.FromArgb(255, 117, 139),
@@ -454,7 +475,7 @@ sealed class Switcher : Form
                 _ => Mint
             };
             if (remaining.HasValue)
-                TextRenderer.DrawText(e.Graphics, $"{displayed:0.#}%", metricFont,
+                TextRenderer.DrawText(e.Graphics, $"{displayed:0}%", metricFont,
                     new Rectangle(0, 0, Width, 31), tone, TextFormatFlags.Right);
             using var track = new SolidBrush(Color.FromArgb(58, 53, 78));
             using var fill = new SolidBrush(tone);
@@ -485,6 +506,13 @@ static class Desktop
         return matches.ToArray();
     }
 
+    internal static bool IsRunning()
+    {
+        var apps = Running();
+        try { return apps.Any(app => !app.HasExited); }
+        finally { foreach (var app in apps) app.Dispose(); }
+    }
+
     internal static async Task<bool> CloseRunning()
     {
         var apps = Running();
@@ -497,7 +525,7 @@ static class Desktop
             try { await Task.WhenAll(apps.Select(app => app.WaitForExitAsync(timeout.Token))); }
             catch (OperationCanceledException)
             {
-                throw new InvalidOperationException("Codex stayed open. Finish any prompts or close it from its tray menu, then try again.");
+                return false;
             }
             return true;
         }
