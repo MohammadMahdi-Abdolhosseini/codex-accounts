@@ -70,8 +70,10 @@ sealed class Switcher : Form
         accounts.BackColor = Surface;
         metadata.ForeColor = Muted;
         status.ForeColor = Muted;
+        status.TextAlign = ContentAlignment.MiddleLeft;
+        status.Margin = Padding.Empty;
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 3 };
-        foreach (int height in new[] { 90, 0, 30 })
+        foreach (int height in new[] { 90, 0, 40 })
             root.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
         Controls.Add(root);
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(42, 37, 59),
@@ -126,7 +128,7 @@ sealed class Switcher : Form
         left.Controls.Add(accounts);
         split.Controls.Add(left);
         var card = new BufferedTable { ColumnCount = 1, RowCount = 6, Dock = DockStyle.Fill,
-            BackColor = Surface, Padding = new Padding(24, 16, 24, 16), Margin = new Padding(6, 0, 0, 0), AutoScroll = true };
+            BackColor = Surface, Padding = new Padding(24, 20, 24, 16), Margin = new Padding(6, 0, 0, 0), AutoScroll = true };
         split.Controls.Add(card);
         Style(activate, true);
         activate.Font = new Font("Segoe UI", 10, FontStyle.Bold);
@@ -140,6 +142,7 @@ sealed class Switcher : Form
         activeBadge.Margin = Padding.Empty;
         identity.AutoEllipsis = true;
         identity.TextAlign = ContentAlignment.MiddleLeft;
+        identity.UseCompatibleTextRendering = false;
         activeBadge.Anchor = AnchorStyles.Right;
         activeBadge.Padding = new Padding(8, 4, 8, 4);
         activeBadge.BackColor = Color.FromArgb(31, 78, 70);
@@ -153,7 +156,7 @@ sealed class Switcher : Form
         activate.Anchor = AnchorStyles.Right;
         switchRow.Controls.Add(restart);
         switchRow.Controls.Add(activate);
-        metadata.Margin = new Padding(0, 0, 0, 14);
+        metadata.Margin = new Padding(0, 0, 0, 16);
         metadata.Padding = new Padding(23, 0, 0, 0);
         metadata.Paint += (_, e) => DrawGlyph(e.Graphics, "card", 0, (metadata.Height - 16) / 2, Muted);
         activate.Margin = Padding.Empty;
@@ -168,7 +171,7 @@ sealed class Switcher : Form
             card.Controls.Add(control);
         }
         card.RowStyles.Add(new(SizeType.Percent, 100));
-        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
+        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 8, 0, 0) };
         footer.ColumnStyles.Add(new(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new(SizeType.Absolute, 90));
         footer.Controls.Add(status);
@@ -313,8 +316,7 @@ sealed class Switcher : Form
             using var stripe = new SolidBrush(Mint);
             e.Graphics.FillRectangle(stripe, e.Bounds.X, e.Bounds.Y + 6, 3, e.Bounds.Height - 12);
         }
-        DrawGlyph(e.Graphics, "user", e.Bounds.X + 11, e.Bounds.Y + 22, a.Active ? Mint : Muted);
-        var title = new Rectangle(e.Bounds.X + 34, e.Bounds.Y + 7, Math.Max(0, e.Bounds.Width - (a.Active ? 127 : 45)), 23);
+        var title = new Rectangle(e.Bounds.X + 12, e.Bounds.Y + 7, Math.Max(0, e.Bounds.Width - (a.Active ? 105 : 23)), 23);
         TextRenderer.DrawText(e.Graphics, a.Alias.Length == 0 ? a.Email : a.Alias, Font, title, Ink, TextFormatFlags.EndEllipsis);
         var subtitle = new Rectangle(title.X, title.Y + 24, title.Width, 20);
         string label = a.Plan;
@@ -456,7 +458,7 @@ sealed class Switcher : Form
             Text = "Restart Codex";
             AccessibleName = "Restart Codex after switching accounts";
             Checked = true;
-            Size = new Size(174, 32);
+            Size = new Size(156, 32);
             Cursor = Cursors.Hand;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             CheckedChanged += (_, _) => Invalidate();
@@ -472,8 +474,7 @@ sealed class Switcher : Form
             e.Graphics.FillEllipse(track, 17, 7, 18, 18);
             e.Graphics.FillRectangle(track, 9, 7, 17, 18);
             e.Graphics.FillEllipse(thumb, Checked ? 18 : 3, 10, 12, 12);
-            DrawGlyph(e.Graphics, "restart", 43, (Height - 16) / 2, Muted);
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(62, 0, Width - 62, Height),
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(45, 0, Width - 45, Height),
                 Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle);
         }
