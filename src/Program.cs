@@ -42,6 +42,8 @@ sealed class Switcher : Form
     readonly Limit primary = new("5-hour limit");
     readonly Limit weekly = new("Weekly limit");
     bool busy;
+    bool refreshAfterActivation;
+    ContextMenuStrip? updateMenu;
     bool previewUpdate;
     Account? Selected => accounts.SelectedItem as Account;
 
@@ -175,11 +177,18 @@ sealed class Switcher : Form
             });
             await RefreshInBackground();
         };
-        Activated += async (_, _) => { if (nextLive != DateTime.MinValue) await RefreshInBackground(windowFocused: true); };
+        Activated += (_, _) => refreshAfterActivation = true;
+        Resize += (_, _) =>
+        {
+            if (WindowState == FormWindowState.Minimized) updateMenu?.Close();
+        };
         clock.Tick += async (_, _) =>
         {
             Render();
-            if (nextLive != DateTime.MinValue) await RefreshInBackground();
+            if (WindowState == FormWindowState.Minimized || busy || nextLive == DateTime.MinValue) return;
+            bool focused = refreshAfterActivation;
+            refreshAfterActivation = false;
+            await RefreshInBackground(windowFocused: focused);
         };
         clock.Start();
         Disposed += (_, _) => { clock.Dispose(); tips.Dispose(); };
@@ -192,6 +201,7 @@ sealed class Switcher : Form
         });
         update.Click += (_, _) =>
         {
+            updateMenu?.Close();
             var menu = new ContextMenuStrip { BackColor = Surface, ForeColor = Ink, ShowImageMargin = false };
             if (appUpdate is { } version)
                 menu.Items.Add($"Download Codex Accounts {version.ToString(3)}", null, (_, _) =>
@@ -209,9 +219,10 @@ sealed class Switcher : Form
                 }));
             else if (previewUpdate)
                 menu.Items.Add("Install codex-auth · preview").Enabled = false;
-            menu.Closed += (_, _) => menu.Dispose();
+            updateMenu = menu;
+            menu.Closed += (_, _) => { updateMenu = null; menu.Dispose(); };
             if (menu.Items.Count > 0) menu.Show(update, new Point(update.Width, update.Height), ToolStripDropDownDirection.BelowLeft);
-            else menu.Dispose();
+            else { updateMenu = null; menu.Dispose(); }
         };
         activate.Click += async (_, _) =>
         {
@@ -316,7 +327,7 @@ sealed class Switcher : Form
         catch (Exception error)
         {
             status.Text = error.Message;
-            MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            tips.SetToolTip(status, error.Message);
         }
         finally { busy = false; Render(); }
     }
@@ -339,7 +350,7 @@ sealed class Switcher : Form
 
     async Task RefreshInBackground(bool windowFocused = false)
     {
-        if (busy || tool.Find() is null) return;
+        if (busy || WindowState == FormWindowState.Minimized || tool.Find() is null) return;
         var now = DateTime.UtcNow;
         bool usageDue = now >= nextLive;
         bool updateDue = now >= nextUpdate;
