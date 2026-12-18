@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="packaging/app-icon.png" width="80" height="80" alt="">
+  <img src="packaging/app-icon.png" width="72" height="72" alt="Codex Accounts app icon">
+  &nbsp;&nbsp;
+  <img src="docs/openai-codex-icon.png" width="64" height="64" alt="OpenAI Codex desktop app icon">
 </p>
 
 <h1 align="center">Codex Accounts</h1>
 
-<p align="center">Switch Codex accounts and see your usage limits at a glance.</p>
+<p align="center">An independent account switcher for <strong>OpenAI Codex</strong>. See your usage limits at a glance.</p>
 
 <p align="center">
   <a href="https://github.com/MohammadMahdi-Abdolhosseini/codex-accounts/releases/latest/download/CodexAccounts.exe"><strong>↓ Download for Windows</strong></a>
