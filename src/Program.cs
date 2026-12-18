@@ -72,21 +72,21 @@ sealed class Switcher : Form
         foreach (int height in new[] { 90, 0, 30 })
             root.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
         Controls.Add(root);
-        var banner = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(42, 37, 59), WrapContents = false, Padding = new Padding(16, 8, 0, 0) };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(42, 37, 59),
+            ColumnCount = 3, RowCount = 1, Margin = new Padding(3, 3, 3, 12), Padding = new Padding(16, 0, 10, 0) };
+        header.ColumnStyles.Add(new(SizeType.Absolute, 68));
+        header.ColumnStyles.Add(new(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new(SizeType.Absolute, 46));
+        header.RowStyles.Add(new(SizeType.Percent, 100));
         using var iconStream = typeof(Switcher).Assembly.GetManifestResourceStream("CodexAccounts.AppIcon")!;
         using var originalIcon = Image.FromStream(iconStream);
         var image = new Bitmap(originalIcon);
-        banner.Controls.Add(new PictureBox { Image = image, Size = new Size(56, 56), SizeMode = PictureBoxSizeMode.Zoom,
-            Margin = new Padding(0, 0, 12, 0) });
+        header.Controls.Add(new PictureBox { Image = image, Size = new Size(56, 56), SizeMode = PictureBoxSizeMode.Zoom,
+            Anchor = AnchorStyles.Left, Margin = Padding.Empty }, 0, 0);
         Disposed += (_, _) => image.Dispose();
-        banner.Controls.Add(new Label { Text = "Codex Accounts", AutoSize = true, ForeColor = Color.White,
-            Font = new Font("Segoe UI", 23, FontStyle.Bold), Margin = new Padding(0, 8, 0, 0) });
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = banner.BackColor,
-            ColumnCount = 2, RowCount = 1, Margin = new Padding(3, 3, 3, 12) };
-        header.ColumnStyles.Add(new(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new(SizeType.Absolute, 66));
-        banner.Margin = Padding.Empty;
-        header.Controls.Add(banner, 0, 0);
+        header.Controls.Add(new Label { Text = "Codex Accounts", Dock = DockStyle.Fill, ForeColor = Color.White,
+            TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true,
+            Font = new Font("Segoe UI", 23, FontStyle.Bold), Margin = Padding.Empty }, 1, 0);
         Style(update, false);
         update.AutoSize = false;
         update.Size = new Size(46, 46);
@@ -94,7 +94,7 @@ sealed class Switcher : Form
         update.Margin = Padding.Empty;
         update.Anchor = AnchorStyles.None;
         tips.SetToolTip(update, "Updates");
-        header.Controls.Add(update, 1, 0);
+        header.Controls.Add(update, 2, 0);
         root.Controls.Add(header);
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         split.ColumnStyles.Add(new(SizeType.Percent, 41));
@@ -520,7 +520,13 @@ sealed class Switcher : Form
             var match = Regex.Match(source ?? "", @"^([\d.,]+)% used.* · resets (.+)$");
             remaining = match.Success && double.TryParse(match.Groups[1].Value, out var used)
                 ? Math.Clamp(100 - used, 0, 100) : null;
-            string next = remaining.HasValue ? Remaining(match.Groups[2].Value) : "Usage unavailable";
+            string next = "Usage unavailable";
+            if (remaining.HasValue)
+            {
+                next = DateTimeOffset.TryParse(match.Groups[2].Value, out var reset)
+                    ? $"Resets in {Remaining(match.Groups[2].Value)} · {reset.ToLocalTime():ddd, MMM d} at {reset.ToLocalTime().ToString("t")}"
+                    : "Reset time unavailable";
+            }
             bool changed = next != note;
             note = next;
             if (Math.Abs((remaining ?? 0) - displayed) >= 0.25)
@@ -550,7 +556,7 @@ sealed class Switcher : Form
             int barWidth = Width;
             e.Graphics.FillRectangle(track, 0, 34, barWidth, 10);
             if (remaining.HasValue) e.Graphics.FillRectangle(fill, 0, 34, (float)(barWidth * displayed / 100), 10);
-            TextRenderer.DrawText(e.Graphics, remaining.HasValue ? "Resets in " + note : "Usage unavailable", Font,
+            TextRenderer.DrawText(e.Graphics, note, Font,
                 new Rectangle(0, 48, Width, 22), Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         }
     }
