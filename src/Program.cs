@@ -451,15 +451,10 @@ sealed class Switcher : Form
         finally { if (!usageDue && !windowFocused) status.Text = priorStatus; busy = false; Render(); }
     }
 
-    static string Remaining(string value)
-    {
-        if (!DateTimeOffset.TryParse(value, out var end)) return "Time unavailable";
-        var left = end - DateTimeOffset.Now;
-        if (left <= TimeSpan.Zero) return "Due now";
-        if (left.TotalDays >= 1) return $"{left.Days}d {left.Hours}h";
-        if (left.TotalHours >= 1) return $"{left.Hours}h {left.Minutes}m";
-        return left.TotalMinutes >= 1 ? $"{left.Minutes}m" : "<1m";
-    }
+    static string Remaining(string value) =>
+        DateTimeOffset.TryParse(value, out var end)
+            ? PlanExpirationDisplay.Remaining(end - DateTimeOffset.Now)
+            : "Time unavailable";
 
     void Render()
     {
@@ -475,9 +470,9 @@ sealed class Switcher : Form
         loading.Visible = busy;
         identity.Text = a?.Email ?? "Select an account";
         metadata.Text = a is null ? "Add an account to see its plan and usage." :
-            $"{a.Plan}  ·  Expires in {Remaining(a.PlanExpiry)}";
+            $"{a.Plan}  ·  {PlanExpirationDisplay.Format(a.PlanExpiry, DateTimeOffset.Now)}";
         activeBadge.Visible = a?.Active == true;
-        tips.SetToolTip(metadata, a is null ? "" : $"Plan expiration: {a.PlanExpiry}");
+        tips.SetToolTip(metadata, a is null ? "" : $"Stored plan expiration: {a.PlanExpiry}");
         primary.Set(a?.PrimaryUsage);
         weekly.Set(a?.SecondaryUsage);
     }
